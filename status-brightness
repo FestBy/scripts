@@ -1,0 +1,30 @@
+#!/bin/bash
+
+print_brightness(){
+ # Get current brightness
+    BRIGHTNESS=$(brightnessctl get)
+    MAX=$(brightnessctl max)
+    PERCENT=$((BRIGHTNESS * 100 / MAX))
+
+# Icon depending on brightness level
+    if [ "$PERCENT" -le 25 ]; then
+        ICON="󰃞"
+    elif [ "$PERCENT" -le 50 ]; then
+        ICON="󰃝"
+    elif [ "$PERCENT" -le 75 ]; then
+        ICON="󰃟"
+    else
+        ICON="󰃠"
+    fi
+    echo "$ICON ${PERCENT}%"
+}
+
+case "$BLOCK_BUTTON" in 
+    2) brightnessctl set 1% ;; # default
+    4) brightnessctl set +5% ;;
+    5) brightnessctl set 5%- ;;
+#    3) notify-send "Brightness: $(brightnessctl get) / $(brightnessctl max)" ;;
+esac
+
+#pkill -RTMIN+5 dwmblocks
+print_brightness
