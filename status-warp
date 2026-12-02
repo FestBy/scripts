@@ -1,22 +1,22 @@
-#!/bin/bash
+#!/bin/sh
 
 get_warp_status() {
     if warp-cli status | grep -q "Connected"; then
-        echo "on"
+        printf 'on\n'
     else
-        echo "off"
+        printf 'off\n'
     fi
 }
 
 print_warp() {
     if [ "$(get_warp_status)" = "on" ]; then
         ICON=""
-  #      TEXT="VPN On"
+        # TEXT="VPN On"
     else
         ICON=""
-  #      TEXT="VPN Off"
+        # TEXT="VPN Off"
     fi
-    echo "$ICON$TEXT"
+    printf '%s%s\n' "$ICON" "$TEXT"
 }
 
 case "$BLOCK_BUTTON" in

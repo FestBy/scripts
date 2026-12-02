@@ -3,7 +3,7 @@
 STATEFILE="/tmp/kblayout_state"
 
 if [ ! -f "$STATEFILE" ]; then
-  echo 0 > "$STATEFILE"
+  printf '0\n' > "$STATEFILE"
 fi
 
 CURRENT=$(cat "$STATEFILE")
@@ -21,7 +21,7 @@ case "$NEXT" in
     ;;
 esac
 
-echo "$NEXT" > "$STATEFILE"
+printf '%s\n' "$NEXT" > "$STATEFILE"
 
 pkill -RTMIN+6 dwmblocks
 

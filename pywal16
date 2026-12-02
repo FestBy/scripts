@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+
+echo "Running pywal16 with wallpaper: $1" >&2
+
+ln -sf ~/.cache/wal/picom.conf ~/.config/picom/picom.conf || echo "No picom.conf" >&2
+ln -sf ~/.cache/wal/dunstrc ~/.config/dunst/dunstrc || echo "No dunstrc" >&2
+ln -sf ~/.cache/wal/colors.Xresources ~/.Xresources
+cat ~/.Xresources ~/.cache/wal/xrdb_extra | xrdb -merge
+xdotool key super+ctrl+backslash # xrdb refresh keybind
+
+# Get last wallpaper wrom file wal
+WALLPAPER=$(cat ~/.cache/wal/wal)
+
+# Installing wallpaper via feh
+feh --bg-fill "$WALLPAPER" || echo "Failed to set wallpaper" >&2
+
+recompileslock # colors-wal-slock.h
+
+# Safely link the freshly generated Pywal dunstrc
+ln -sf ~/.cache/wal/dunstrc ~/.config/dunst/dunstrc || echo "No dunstrc" >&2
+
+#pkill dunst; setsid -f dunst
+dunstc reload || (pkill dunst; dunst &)
+
+refresh # xrdb for dwm bar
+
+notify-send "Wallpaper and colorscheme changed"

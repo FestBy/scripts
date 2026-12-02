@@ -1,25 +1,38 @@
-#!/bin/bash
+#!/bin/sh
 
 SCT_TEMP=4000         # temperature for night mode
 SCT_STATE_FILE="/tmp/sct_state"  # file to store current state
 
+# CHANGE THIS to your actual xrandr display name (e.g., eDP-1, HDMI-1)
+DISPLAY_NAME="eDP-1"
+
+# File to track software dimming state (0.3 to 1.0)
+XRANDR_STATE_FILE="/tmp/xrandr_brightness_state"
+[ ! -f "$XRANDR_STATE_FILE" ] && printf '%s\n' "1.0" > "$XRANDR_STATE_FILE"
+
+get_software_brightness() {
+    cat "$XRANDR_STATE_FILE"
+}
+
 print_brightness(){
- # Get current brightness
     BRIGHTNESS=$(brightnessctl get)
     MAX=$(brightnessctl max)
     PERCENT=$((BRIGHTNESS * 100 / MAX))
+    SOFT_BRIGHT=$(get_software_brightness)
 
-# Icon depending on brightness level
-    if [ "$PERCENT" -le 25 ]; then
-        ICON="󰃞"
-    elif [ "$PERCENT" -le 50 ]; then
-        ICON="󰃝"
-    elif [ "$PERCENT" -le 75 ]; then
-        ICON="󰃟"
+    # If hardware is 0 but software dimming is active
+    if [ "$BRIGHTNESS" -eq 0 ] && [ "$(echo "$SOFT_BRIGHT < 1.0" | bc -l)" -eq 1 ]; then
+        # Map 0.9 -> -10%, 0.8 -> -20%, ..., 0.3 -> -70%
+        SOFT_PCT=$(echo "scale=0; (1.0 - $SOFT_BRIGHT) * -100 / 1" | bc)
+        ICON="󰃡"
+        echo "$ICON ${SOFT_PCT}%"
     else
-        ICON="󰃠"
+        if [ "$PERCENT" -le 25 ]; then ICON="󰃞";
+        elif [ "$PERCENT" -le 50 ]; then ICON="󰃝";
+        elif [ "$PERCENT" -le 75 ]; then ICON="󰃟";
+        else ICON="󰃠"; fi
+        echo "$ICON ${PERCENT}%"
     fi
-    echo "$ICON ${PERCENT}%"
 }
 
 toggle_sct() {
@@ -34,13 +47,55 @@ toggle_sct() {
     fi
 }
 
+change_brightness() {
+    DIRECTION=$1 # "up" or "down"
+    BRIGHTNESS=$(brightnessctl get)
+    SOFT_BRIGHT=$(get_software_brightness)
+
+    if [ "$DIRECTION" = "up" ]; then
+        # If we are software dimmed, bring software brightness up first
+        if [ "$(echo "$SOFT_BRIGHT < 1.0" | bc -l)" -eq 1 ]; then
+            NEW_SOFT=$(echo "$SOFT_BRIGHT + 0.05" | bc)
+            # Cap software brightness at 1.0
+            if [ "$(echo "$NEW_SOFT > 1.0" | bc -l)" -eq 1 ]; then NEW_SOFT="1.0"; fi
+            xrandr --output "$DISPLAY_NAME" --brightness "$NEW_SOFT"
+            printf '%s\n' "$NEW_SOFT" > "$XRANDR_STATE_FILE"
+        else
+            # Otherwise, use normal hardware brightness
+            brightnessctl set +5%
+        fi
+    elif [ "$DIRECTION" = "down" ]; then
+        # If hardware is already at 0, start software dimming
+        if [ "$BRIGHTNESS" -eq 0 ]; then
+            NEW_SOFT=$(echo "$SOFT_BRIGHT - 0.05" | bc)
+            # Limit software brightness so it doesn't go pitch black (min 0.2)
+            if [ "$(echo "$NEW_SOFT < 0.3" | bc -l)" -eq 1 ]; then NEW_SOFT="0.2"; fi
+            xrandr --output "$DISPLAY_NAME" --brightness "$NEW_SOFT"
+            echo "$NEW_SOFT" > "$XRANDR_STATE_FILE"
+        else
+            brightnessctl set 5%-
+            # If that move brought hardware to 0, ensure software file resets to 1.0
+            if [ "$(brightnessctl get)" -eq 0 ]; then
+                echo "1.0" > "$XRANDR_STATE_FILE"
+            fi
+        fi
+    fi
+}
+
 case "$BLOCK_BUTTON" in 
-    1) toggle_sct ;;        # toggle night mode
-    2) brightnessctl set 1% ;; # default
-    4) brightnessctl set +5% ;;
-    5) brightnessctl set 5%- ;;
-#    3) notify-send "Brightness: $(brightnessctl get) / $(brightnessctl max)" ;;
+    1) toggle_sct ;;
+    2) 
+        # Reset everything to normal default
+        brightnessctl set 0%
+        xrandr --output "$DISPLAY_NAME" --brightness 1.0
+        echo "1.0" > "$XRANDR_STATE_FILE"
+        ;;
+    4) change_brightness "up" ;;
+    5) change_brightness "down" ;;
 esac
 
-#pkill -RTMIN+5 dwmblocks
+if [ -n "$BLOCK_BUTTON" ]; then
+    setsid -f sh -c "sleep 0.02 && pkill -RTMIN+5 dwmblocks"
+fi
+
 print_brightness

@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Based on original script by https://github.com/BreadOnPenguins/scripts/blob/master/images-photos-wallpapers/wallpapermenu
+# Added Gowall theme selection, random themes, and support for custom image paths.
+FOLDER="$HOME/Pictures/wallpapers"
+HOOK="$HOME/scripts/pywal16"
+CACHE="$HOME/.cache/gowall"
+OUTPUT="$CACHE/current.png"
+
+mkdir -p "$CACHE"
+
+# Apply the original wallpaper without Gowall processing
+apply_original() {
+    wal -i "$1" -o "$HOOK"
+}
+
+# Convert wallpaper using a selected Gowall theme
+apply_gowall() {
+    local image="$1"
+    local theme="$2"
+
+    if gowall convert "$image" \
+        --theme "$theme" \
+        --output "$OUTPUT" \
+        --preview false \
+        --yes; then
+
+        wal -i "$OUTPUT" -o "$HOOK"
+    else
+        echo "Gowall conversion failed" >&2
+        return 1
+    fi
+}
+
+# Display available color themes
+select_theme() {
+    local image="$1"
+    local themes theme random_theme
+
+    themes=$(gowall list) || return 1
+
+    theme=$(
+        {
+            printf '%s\n' "Original" "Random theme"
+            printf '%s\n' "$themes"
+        } | dmenu -c -i -l 15 -p "Palette:"
+    ) || return 0
+
+    case "$theme" in
+        "")
+            return 0
+            ;;
+        "Original")
+            apply_original "$image"
+            ;;
+        "Random theme")
+            # Pick a random theme from the available list
+            random_theme=$(printf '%s\n' "$themes" | shuf -n1)
+
+            [[ -n "$random_theme" ]] || return 1
+
+            apply_gowall "$image" "$random_theme"
+            ;;
+        *)
+            apply_gowall "$image" "$theme"
+            ;;
+    esac
+}
+
+# Select a wallpaper using nsxiv or dmenu
+select_image() {
+    local choice
+    local -a images
+
+    shopt -s nullglob
+    images=("$FOLDER"/*)
+    shopt -u nullglob
+
+    if ((${#images[@]} == 0)); then
+        echo "No wallpapers found in $FOLDER" >&2
+        return 1
+    fi
+
+    if command -v nsxiv >/dev/null; then
+        choice=$(nsxiv -otb "${images[@]}") || return 0
+
+        # Use the first selected image
+        choice=${choice%%$'\n'*}
+    else
+        choice=$(
+            printf '%s\n' "Random" "${images[@]##*/}" |
+                dmenu -c -i -l 15 -p "Wallpaper:"
+        ) || return 0
+
+        [[ "$choice" == "Random" ]] || choice="$FOLDER/$choice"
+    fi
+
+    [[ -n "$choice" ]] || return 0
+
+    case "$choice" in
+        Random)
+            # Let Pywal choose a random wallpaper
+            wal -i "$FOLDER" -o "$HOOK"
+            ;;
+        *)
+            select_theme "$choice"
+            ;;
+    esac
+}
+
+# Handle interactive mode or a wallpaper passed as an argument
+case "$#" in
+    0)
+        select_image
+        ;;
+    1)
+        if [[ -f "$1" ]]; then
+            select_theme "$1"
+        else
+            echo "File not found: $1" >&2
+            exit 1
+        fi
+        ;;
+    *)
+        echo "Usage: wallpapremenu [image]" >&2
+        exit 1
+        ;;
+esac

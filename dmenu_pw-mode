@@ -1,0 +1,100 @@
+#!/bin/sh
+
+PROFILE_FILE="/etc/power-profile"
+
+apply_eco() {
+    echo "eco" | sudo tee "$PROFILE_FILE" > /dev/null
+    sudo envycontrol -s integrated
+    sudo reboot
+}
+
+apply_normal() {
+    echo "normal" | sudo tee "$PROFILE_FILE" > /dev/null
+    sudo envycontrol -s hybrid
+    sudo reboot
+}
+
+show_info() {
+    gpu=$(envycontrol -q 2>/dev/null || echo "N/A")
+
+    if [ -f /sys/devices/system/cpu/cpufreq/boost ]; then
+        boost_val=$(cat /sys/devices/system/cpu/cpufreq/boost)
+        [ "$boost_val" = "0" ] && boost_str="Disabled (ECO)" || boost_str="Enabled (Normal)"
+    else
+        boost_str="N/A"
+    fi
+
+    if [ -f /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference ]; then
+        epp_val=$(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference)
+    else
+        epp_val="N/A"
+    fi
+
+    [ -f "$PROFILE_FILE" ] && saved_profile=$(cat "$PROFILE_FILE") || saved_profile="not matched"
+
+    info="GPU Mode: $gpu
+CPU Boost: $boost_str
+AMD EPP: $epp_val
+Profile on file: $saved_profile"
+
+    notify-send -u normal -t 6000 "Power status" "$info"
+}
+
+lock_screen() {
+    if command -v slock >/dev/null 2>&1; then
+        slock
+    elif command -v i3lock >/dev/null 2>&1; then
+        i3lock -c 000000
+    elif command -v betterlockscreen >/dev/null 2>&1; then
+        betterlockscreen -l
+    else
+        notify-send "Power menu" "No screen locker found!"
+    fi
+}
+
+suspend_pc() {
+    lock_screen &
+    sleep 1
+    systemctl suspend
+}
+
+logout_session() {
+    if [ -n "$XDG_SESSION_ID" ]; then
+        loginctl terminate-session "$XDG_SESSION_ID" && return
+    fi
+
+    # Fallback for dwm started with startx
+    pkill -TERM -x dwm
+}
+
+shutdown_pc() {
+    systemctl poweroff
+}
+
+reboot_pc() {
+    systemctl reboot
+}
+
+# Menu
+choice=$(printf '%s\n' \
+    "1. Shut down" \
+    "2. Reboot" \
+    "3. Sleep" \
+    "4. Log out" \
+    "5. Lock screen" \
+    "6. Reboot (ECO mode - Integrated GPU only)" \
+    "7. Reboot (NORMAL mode - Hybrid GPU)" \
+    "8. Boot mode info" \
+    | dmenu -i -l 8 -p "Power menu:")
+
+case "$choice" in
+    1*) shutdown_pc ;;
+    2*) reboot_pc ;;
+    3*) suspend_pc ;;
+    4*) logout_session ;;
+    5*) lock_screen ;;
+    6*) apply_eco ;;
+    7*) apply_normal ;;
+    8*) show_info ;;
+    *) exit 0 ;;
+esac

@@ -1,0 +1,60 @@
+#!/bin/sh
+
+SOURCE="alsa_input.pci-0000_05_00.6.analog-stereo"
+
+INTERNAL="analog-input-internal-mic"
+HEADSET="analog-input-headset-mic"
+
+get_mute() {
+    pactl get-source-mute "$SOURCE" | grep -q "yes"
+}
+
+get_port() {
+    pactl list sources | awk -v target="$SOURCE" '
+        $1 == "Name:" { found = ($2 == target) }
+        found && $1 == "Active" && $2 == "Port:" { print $3; exit }
+    '
+}
+
+print_mic() {
+    if get_mute; then
+        printf '%s\n' "󰍭"
+    else
+        printf '%s\n' "󰍬"
+    fi
+}
+
+case "$BLOCK_BUTTON" in
+    2)
+        pactl set-source-mute "$SOURCE" toggle
+
+        if get_mute; then
+            notify-send "󰍭 Microphone muted"
+        else
+            notify-send "󰍬 Microphone unmuted"
+        fi
+        ;;
+
+    3)
+        PORT=$(get_port)
+        WAS_MUTED=0
+        if get_mute; then
+            WAS_MUTED=1
+        fi
+
+        if [ "$PORT" = "$INTERNAL" ]; then
+            pactl set-source-port "$SOURCE" "$HEADSET"
+            notify-send "Headset microphone"
+        else
+            pactl set-source-port "$SOURCE" "$INTERNAL"
+            notify-send "Internal microphone"
+        fi
+
+        if [ "$WAS_MUTED" -eq 1 ]; then
+            pactl set-source-mute "$SOURCE" 1
+        else
+            pactl set-source-mute "$SOURCE" 0
+        fi
+        ;;esac
+
+print_mic
