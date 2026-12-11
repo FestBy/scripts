@@ -4,5 +4,6 @@ date '+%A, %B %e %l:%M%p'
 
 case $BLOCK_BUTTON in
     1) setsid st -e calcure & ;; 
+    2) notify-send "Calendar" "$(cal -m)"
 esac
 
